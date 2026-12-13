@@ -1,0 +1,27 @@
+# lab directory: the ldap service in lab/compose.yaml. grafana binds as the user logging in and searches
+# with that bind, so the directory needs no service account and the lab holds no bind password
+[[servers]]
+host = "172.31.77.40"
+port = 3893
+use_ssl = false
+start_tls = false
+bind_dn = "cn=%s,ou=grafana-editors,ou=users,dc=grayloki,dc=lab"
+search_filter = "(cn=%s)"
+search_base_dns = ["ou=users,dc=grayloki,dc=lab"]
+
+[servers.attributes]
+name = "givenName"
+surname = "sn"
+username = "cn"
+member_of = "memberOf"
+email = "mail"
+
+# grafana takes the first mapping that matches; Admin shows the datasource settings
+[[servers.group_mappings]]
+group_dn = "ou=grafana-admins,ou=groups,dc=grayloki,dc=lab"
+org_role = "Admin"
+
+# glauth puts the primary group into memberOf in this form; explore and logs drilldown need Editor
+[[servers.group_mappings]]
+group_dn = "ou=grafana-editors,ou=groups,dc=grayloki,dc=lab"
+org_role = "Editor"

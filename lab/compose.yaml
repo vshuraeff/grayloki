@@ -1,0 +1,229 @@
+# grayloki lab: one instance of each component, localhost-only ports
+name: grayloki-lab
+
+networks:
+  lab:
+    ipam:
+      config:
+        - subnet: 172.31.77.0/24
+
+services:
+  mongo:
+    image: mongo:8.0
+    networks: [lab]
+    volumes: [mongo:/data/db]
+
+  opensearch:
+    image: opensearchproject/opensearch:2.19.8
+    networks: [lab]
+    environment:
+      discovery.type: single-node
+      DISABLE_SECURITY_PLUGIN: "true"
+      DISABLE_INSTALL_DEMO_CONFIG: "true"
+      action.auto_create_index: "false"
+      # docker vm disk is above 90% on this host; lab only
+      cluster.routing.allocation.disk.threshold_enabled: "false"
+      bootstrap.memory_lock: "false"
+      OPENSEARCH_JAVA_OPTS: -Xms512m -Xmx512m
+    volumes: [opensearch:/usr/share/opensearch/data]
+
+  graylog:
+    image: graylog/graylog:7.2.3
+    networks:
+      lab:
+        ipv4_address: 172.31.77.10
+    depends_on: [mongo, opensearch]
+    environment:
+      # generated per checkout, see lab/README.md
+      GRAYLOG_PASSWORD_SECRET: ${GRAYLOG_PASSWORD_SECRET:?set GRAYLOG_PASSWORD_SECRET in lab/.env}
+      # sha256("admin")
+      GRAYLOG_ROOT_PASSWORD_SHA2: 8c6976e5b5410415bde908bd4dee15dfb167a9c873fc4bb8a81f6f2ab448a918
+      GRAYLOG_HTTP_EXTERNAL_URI: http://127.0.0.1:19000/
+      GRAYLOG_HTTP_BIND_ADDRESS: 0.0.0.0:9000
+      GRAYLOG_ELASTICSEARCH_HOSTS: http://opensearch:9200
+      GRAYLOG_MONGODB_URI: mongodb://mongo:27017/graylog
+      # adapter subnet is trusted for header auth experiments
+      # .30 is the grayloki service, .31 the go test runner container (lab/README.md)
+      GRAYLOG_TRUSTED_PROXIES: 172.31.77.30/32, 172.31.77.31/32
+      GRAYLOG_SERVER_JAVA_OPTS: -Xms512m -Xmx1g
+    ports:
+      - 127.0.0.1:19000:9000
+      - 127.0.0.1:12201:12201
+    volumes: [graylog:/usr/share/graylog/data]
+
+  loki:
+    image: grafana/loki:latest
+    networks: [lab]
+    command:
+      - -config.file=/etc/loki/local-config.yaml
+      - -ingester.wal-enabled=false
+      - -pattern-ingester.enabled=true
+      - -validation.discover-log-levels=true
+      - -validation.discover-service-name=service_name
+    ports:
+      - 127.0.0.1:13100:3100
+
+  sniffer:
+    build: ./sniffer
+    networks:
+      lab:
+        ipv4_address: 172.31.77.20
+    environment:
+      UPSTREAM: http://loki:3100
+      LOG_FILE: /captures/requests.jsonl
+      # the datasource's workload header name (GRAYLOKI_WORKLOAD_HEADER); recorded redacted
+      WORKLOAD_HEADER: X-Grayloki-Workload
+    volumes: [./captures:/captures]
+    ports:
+      - 127.0.0.1:13101:3101
+
+  grayloki:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    networks:
+      lab:
+        ipv4_address: 172.31.77.30
+    environment:
+      # call graylog by ipv4: the name resolves to ipv6 and graylog refuses it
+      GRAYLOKI_GRAYLOG_URL: http://172.31.77.10:9000
+      GRAYLOKI_GRAFANA_URL: http://grafana:3000
+      # grafana root_url, which is the iss claim of its id tokens
+      GRAYLOKI_GRAFANA_ISSUER: http://localhost:3000/
+      GRAYLOKI_WORKLOAD_SECRET_FILE: /run/secrets/grayloki_workload
+      # lab users log in to grafana through the ldap directory, as in production
+      GRAYLOKI_ALLOWED_AUTH: ldap
+      GRAYLOKI_SERVICE_FIELD: service
+      GRAYLOKI_LABEL_FIELDS: facility,env
+      # metrics over parsed fields read rows; the shop writes about 8000 lines an hour
+      GRAYLOKI_SCAN_LIMIT: 50000
+    secrets: [grayloki_workload]
+    depends_on: [graylog, grafana]
+
+  # logs of a simulated shop, the same lines to graylog and loki (lab/README.md)
+  loggen:
+    build: ./loggen
+    profiles: [demo]
+    networks: [lab]
+    environment:
+      GELF_URL: http://graylog:12201/gelf
+      LOKI_URL: http://loki:3100/loki/api/v1/push
+      ANCHOR_FILE: /seed-anchor
+      STATE_FILE: /state/last-sent
+      BACKFILL: ${LOGGEN_BACKFILL:-12h}
+      # visitor requests per second, about five lines each
+      RATE: ${LOGGEN_RATE:-0.35}
+    depends_on: [graylog, loki]
+    volumes:
+      - type: bind
+        source: ./.seed-anchor
+        target: /seed-anchor
+        read_only: true
+        bind: {create_host_path: false}
+      - loggen:/state
+
+  # directory behind grafana's ldap login; users and groups live in the glauth config below
+  ldap:
+    image: glauth/glauth:v2.5.5
+    networks:
+      lab:
+        ipv4_address: 172.31.77.40
+    user: "65534"
+    command: [/app/glauth, -c, /etc/glauth/config.cfg]
+    configs:
+      - source: glauth
+        target: /etc/glauth/config.cfg
+
+  grafana:
+    image: grafana/grafana:13.3.3
+    networks: [lab]
+    # the provisioned grayloki datasource reads the workload secret from this file
+    secrets: [grayloki_workload]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_DATAPROXY_SEND_USER_HEADER: "true"
+      GF_LOG_LEVEL: info
+      GF_AUTH_LDAP_ENABLED: "true"
+      GF_AUTH_LDAP_CONFIG_FILE: /etc/grafana/ldap.toml
+      GF_AUTH_LDAP_ALLOW_SIGN_UP: "true"
+    depends_on: [ldap]
+    ports:
+      - 127.0.0.1:13030:3000
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning
+      - ./grafana/ldap.toml:/etc/grafana/ldap.toml:ro
+      # directory-only accounts: alice and bob exist here only through their first ldap login (lab/README.md)
+      - grafana-dir:/var/lib/grafana
+
+# lab-only directory fixtures: passsha256 is the hex sha256 of <login>-Passw0rd!; grafana binds as the user
+# logging in and searches with that bind (lab/grafana/ldap.toml), so each user may search ou=users and there
+# is no service account
+configs:
+  glauth:
+    content: |
+      [ldap]
+        enabled = true
+        listen = "0.0.0.0:3893"
+      [ldaps]
+        enabled = false
+      [backend]
+        datastore = "config"
+        baseDN = "dc=grayloki,dc=lab"
+        nameformat = "cn"
+        groupformat = "ou"
+
+      [[users]]
+        name = "alice"
+        givenname = "alice"
+        sn = "lab"
+        mail = "alice@example.test"
+        uidnumber = 5001
+        primarygroup = 5501
+        othergroups = [5502]
+        passsha256 = "c379e907d8cffe1d7c0a6dc5fce98eacf1421f746bafc6618cf770fd04700cb7"
+        [[users.capabilities]]
+          action = "search"
+          object = "ou=users,dc=grayloki,dc=lab"
+      [[users]]
+        name = "bob"
+        givenname = "bob"
+        sn = "lab"
+        mail = "bob@example.test"
+        uidnumber = 5002
+        primarygroup = 5501
+        passsha256 = "2d2aee3e440621a1f60e467ed3ba2ac729533ce4b8e919e68558aada8d6cc804"
+        [[users.capabilities]]
+          action = "search"
+          object = "ou=users,dc=grayloki,dc=lab"
+      [[users]]
+        name = "carol"
+        givenname = "carol"
+        sn = "lab"
+        mail = "carol@example.test"
+        uidnumber = 5003
+        primarygroup = 5501
+        passsha256 = "d18bbef78737a186c5012a34519e1efd36953ed4669581eaf8714cb9d1cf02af"
+        [[users.capabilities]]
+          action = "search"
+          object = "ou=users,dc=grayloki,dc=lab"
+
+      [[groups]]
+        name = "grafana-editors"
+        gidnumber = 5501
+      [[groups]]
+        name = "grafana-admins"
+        gidnumber = 5502
+
+# generated per checkout, see lab/README.md; world-readable because grayloki runs as 65534 and grafana as 472
+secrets:
+  grayloki_workload:
+    file: ./secrets/workload
+
+volumes:
+  mongo: {}
+  opensearch: {}
+  graylog: {}
+  # older grafana data whose alice and bob are local accounts linked to ldap later; kept, not mounted
+  grafana: {}
+  grafana-dir: {}
+  loggen: {}

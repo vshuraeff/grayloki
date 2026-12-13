@@ -1,0 +1,9 @@
+# captured requests hold grafana id tokens
+lab/captures/*.jsonl
+/grayloki
+lab/.env
+lab/.seed-anchor
+lab/secrets/*
+!lab/secrets/.keep
+# review archives
+.revmux/

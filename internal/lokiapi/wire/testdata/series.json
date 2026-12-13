@@ -1,0 +1,1 @@
+{"status":"success","data":[{"facility":"app","host":"db-1","level":"info","service_name":"db"},{"facility":"app","host":"db-1","level":"debug","service_name":"db"}]}

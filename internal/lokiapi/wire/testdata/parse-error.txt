@@ -1,0 +1,1 @@
+parse error at line 1, col 2: syntax error: unexpected $end, expecting IDENTIFIER or }

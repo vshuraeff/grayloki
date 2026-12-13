@@ -1,0 +1,1 @@
+{"detectedLabels":[{"label":"host","cardinality":1},{"label":"facility","cardinality":2},{"label":"service_name","cardinality":1},{"label":"level","cardinality":2}]}

@@ -1,0 +1,447 @@
+# Differential corpus for internal/logql against Loki's parser. Every line must
+# be accepted by both parsers, with equal canonical strings after the
+# normalisation documented in parity_test.go, or rejected by both. Lines are
+# taken verbatim, including trailing spaces; blank lines and lines starting
+# with # are skipped.
+
+# queries sent by Grafana, Logs Drilldown and the Save and test button
+{service_name=`db` } 
+{service_name=`db`}
+sum by (detected_level) (count_over_time({ service_name="db" } [2s]))
+sum by (level, detected_level) (count_over_time({service_name="web"} | drop __error__[1m]))
+{service_name="web"} |= "status=500"
+sum by (level) (count_over_time({service_name=~".+"}[5m]))
+vector(1)+vector(1)
+{facility="audit"} 
+{facility="audit"}
+{service_name="web"} | json | logfmt | drop __error__, __error_details__
+sum by (host) (rate({service_name="web"}[1m]))
+sum(count_over_time({service_name="web"} |= "error" [5m]))
+topk(5, sum by (service_name) (count_over_time({service_name=~".+"}[1h])))
+sum by (level) (bytes_over_time({service_name=~".+"}[30s]))
+sum(bytes_rate({service_name="web"}[1m]))
+{service_name="web", level=~"error|warn"} | logfmt | line_format "{{.message}}"
+{a="b"} | decolorize
+{a="b"} | decolorize |= "x" | json
+avg_over_time({service_name="web"} | logfmt | unwrap duration(took) [5m]) by (host)
+
+# selectors
+{a="b"}
+{a="b", c!="d"}
+{a="b", c=~"d.*", e!~"f"}
+{a=~"foo"}
+{a=~"foo|bar"}
+{a=~".+"}
+{a=~".*", b="c"}
+{a!=""}
+{a!~".*"}
+{a="", b="c"}
+{a=~"", b="c"}
+{a=~"(?i)b"}
+{_a1="c"}
+{a="b\n"}
+{a="b" , c="d"}
+{rate="x"}
+{count_over_time="x"}
+{sum="x"}
+{duration="x"}
+({a="b"})
+(({a="b"}))
+{ä="c"}
+{a="b"} # trailing comment
+
+# line filters
+{a="b"} |= "x"
+{a="b"} != "x"
+{a="b"} |~ "x.*y"
+{a="b"} !~ "x.*y"
+{a="b"} |= `a"b`
+{a="b"} |= `a\nb`
+{a="b"} |= "a\nb\t\u00e9"
+{a="b"} |= "é"
+{a="b"} |= ""
+{a="b"} |= "x" or "y"
+{a="b"} |= "x" or "y" or "z"
+{a="b"} |~ "x" or "y"
+{a="b"} != "x" or "y" or "z"
+{a="b"} !~ "x" or "y"
+{a="b"} |= "x" or "y" != "z" or "w"
+{a="b"} |= "a" |= "b" != "c"
+{a="b"} |~ "(" 
+{a="b"} |= "a" | json |= "b"
+
+# parsers and formatters
+{a="b"} | json
+{a="b"} | json a
+{a="b"} | json a="b", c="d.e[0]"
+{a="b"} | json a, b
+{a="b"} | logfmt
+{a="b"} | logfmt a, b="c"
+{a="b"} | logfmt --strict
+{a="b"} | logfmt --keep-empty --strict a
+{a="b"} | logfmt --strict --strict
+{a="b"} | json | logfmt | drop x | keep y | line_format "z" | label_format a=b | foo="x"
+{a="b"} | line_format ""
+{a="b"} | line_format "{{ .a }} {{"
+{a="b"} | line_format `{{ .a | upper }}`
+{a="b"} | label_format a=b
+{a="b"} | label_format a="{{.b}}", c=d
+{a="b"} | drop a
+{a="b"} | drop a, b="c", d=~"e", f!="g", h!~"i"
+{a="b"} | keep a, b="c"
+{a="b"} | keep a
+
+# label filters
+{a="b"} | foo="x"
+{a="b"} | foo!="x"
+{a="b"} | foo=~"x.*"
+{a="b"} | foo=~"a|b"
+{a="b"} | foo=~"(?i)abc"
+{a="b"} | foo!~".*abc.*"
+{a="b"} | foo = "bar"
+{a="b"} | foo > 5
+{a="b"} | foo >= 5
+{a="b"} | foo < 5.5
+{a="b"} | foo <= -5
+{a="b"} | foo == 5
+{a="b"} | foo = 5
+{a="b"} | foo != 5
+{a="b"} | foo > .5
+{a="b"} | foo > 1e3
+{a="b"} | foo > +5
+{a="b"} | foo > 5s
+{a="b"} | foo >= 1h30m
+{a="b"} | foo >= 1.5h
+{a="b"} | foo < 500ms
+{a="b"} | foo = 5s
+{a="b"} | foo == 1d
+{a="b"} | foo != 5s
+{a="b"} | foo >= -5s
+{a="b"} | foo >= 5us
+{a="b"} | foo > 1KB
+{a="b"} | foo >= 1.5GB
+{a="b"} | foo >= 10B
+{a="b"} | foo >= 5kB
+{a="b"} | foo >= 5MB
+{a="b"} | foo <= 5k
+{a="b"} | foo != 5KB
+{a="b"} | foo="1" and bar="2"
+{a="b"} | foo="1", bar="2"
+{a="b"} | foo="1" bar="2"
+{a="b"} | foo="1" or bar="2"
+{a="b"} | foo="1" or bar="2" and baz="3"
+{a="b"} | foo="1" and bar="2" or baz="3"
+{a="b"} | foo="1", bar="2" or baz="3"
+{a="b"} | foo="1" or bar="2", baz="3"
+{a="b"} | foo="1" or bar="2" or baz="3"
+{a="b"} | foo="1" and bar="2" and baz="3"
+{a="b"} | foo="1" bar="2" or baz="3"
+{a="b"} | foo="1" or bar="2" and baz="3" or qux="4"
+{a="b"} | ((foo="1"))
+{a="b"} | (foo="1" or bar="2") baz="3"
+{a="b"} | (foo="1" or bar="2") and (baz>1 or qux<2)
+{a="b"} | foo="1" | bar="2"
+{a="b"} | foo>1 | foo<2
+{a="b"} | json | __error__=""
+{a="b"} | json | level="error" and status >= 500 or duration > 1s
+
+# range aggregations
+count_over_time({a="b"}[5m])
+count_over_time({a="b"}[1h30m])
+count_over_time({a="b"}[0s])
+count_over_time({a="b"}[1d])
+count_over_time({a="b"}[1w])
+count_over_time({a="b"}[1y])
+count_over_time({a="b"}[90s])
+count_over_time({a="b"}[500ms])
+count_over_time({a="b"}[7d])
+count_over_time({a="b"}[30m] offset 1h)
+count_over_time({a="b"}[30m] offset 1.5h)
+count_over_time({a="b"}[30m] offset -1h)
+count_over_time({a="b"}[30m] offset 0s)
+count_over_time({a="b"} | json [5m])
+count_over_time(({a="b"})[5m])
+count_over_time(({a="b"} | json)[5m])
+count_over_time(({a="b"})[5m] offset 5m)
+count_over_time(({a="b"}[5m]))
+count_over_time((({a="b"}[5m])))
+count_over_time(({a="b"} |= "x")[5m] offset 1m)
+rate({a="b"}[5m])
+rate({a="b"}[5m] offset 1h)
+rate({a="b"} |= "x" |~ "y" [1m])
+bytes_over_time({a="b"} |= "x"[5m])
+bytes_rate({a="b"}[1h])
+absent_over_time({a="b"}[5m])
+absent_over_time({a="b"} | json [5m])
+rate({a="b"} | json | foo > 5 [5m])
+count_over_time({a="b"} | logfmt | foo > 1KB [5m])
+COUNT_OVER_TIME({a="b"}[5m])
+rate  ({a="b"}[5m])
+
+# unwrap
+sum_over_time({a="b"} | unwrap x [5m])
+avg_over_time({a="b"} | unwrap x [5m]) by (y)
+avg_over_time({a="b"} | unwrap x [5m]) without (y)
+min_over_time({a="b"} | unwrap x [5m]) by (y, z)
+max_over_time({a="b"} | unwrap x [5m]) by ()
+rate({a="b"} | unwrap x [5m])
+absent_over_time({a="b"} | unwrap x [5m])
+min_over_time({a="b"} | unwrap bytes(x) [5m])
+min_over_time({a="b"} | unwrap duration(x) [5m])
+min_over_time({a="b"} | unwrap duration_seconds(x) [5m])
+min_over_time({a="b"} [5m] | unwrap x)
+min_over_time({a="b"} | unwrap x | y > 1 [5m])
+min_over_time({a="b"} | unwrap x | y > 1 | z="q" [5m])
+min_over_time({a="b"} | json | unwrap x [5m] offset 5m)
+min_over_time({a="b"} [5m] offset 5m | unwrap x)
+min_over_time({a="b"} [5m] offset 5m | json | unwrap x)
+sum_over_time(({a="b"} | unwrap x)[5m])
+sum_over_time(({a="b"} | json | unwrap x | y > 1)[5m] offset 1m)
+sum_over_time(({a="b"} | unwrap x [5m]))
+sum_over_time({a="b"} | logfmt | unwrap duration(took) | took > 5s [5m])
+
+# vector aggregations
+sum(rate({a="b"}[5m]))
+sum(rate({a="b"}[5m])) by (x)
+sum by (x) (rate({a="b"}[5m]))
+sum without (x) (rate({a="b"}[5m]))
+sum without () (rate({a="b"}[5m]))
+sum by (x,y) (rate({a="b"}[5m]))
+SUM BY (x) (COUNT_OVER_TIME({a="b"}[5m]))
+sum by(x)(rate({a="b"}[5m]))
+sum (rate({a="b"}[5m]))
+count(rate({a="b"}[5m]))
+avg(rate({a="b"}[5m]))
+min(rate({a="b"}[5m]))
+max(rate({a="b"}[5m]))
+max by (a) (sum by (a, b) (rate({a="b"}[5m])))
+topk(3, rate({a="b"}[5m]))
+topk(3, rate({a="b"}[5m])) by (a)
+topk by (a) (3, rate({a="b"}[5m]))
+bottomk(3, rate({a="b"}[5m]))
+bottomk by (a) (3, rate({a="b"}[5m]))
+topk(3, 1 + rate({a="b"}[5m]))
+topk(3, sum by (a) (rate({a="b"}[5m])))
+sum(sum(rate({a="b"}[5m])))
+sum(rate({a="b"}[5m]) + rate({a="b"}[5m]))
+sum(rate({a="b"}[5m]) > 1)
+sum(2 + rate({a="b"}[5m]))
+sum(1)
+sum(vector(1))
+topk(2, 1)
+sum(rate({a="b"}[5m])) by (x) + 1
+sum by (rate) (rate({a="b"}[5m]))
+sum by (duration, bytes) (rate({a="b"}[5m]))
+
+# binary operations, literals and vector()
+1
+1.5
+1e3
+.5
+5.
+-1.5
+- 1
++1
+1 + 2
+1 + 2 * 3
+2 ^ 3 ^ 2
+(1+2)*3
+5 - 3 - 1
+2 ^ -1
+2 * -1
+1 - -1
+1 % 2
+1 / 0
+1 > 2
+1 > bool 2
+1 == 1
+(1)
+((1+2))
+rate({a="b"}[5m]) > bool 10
+rate({a="b"}[5m]) > 10
+rate({a="b"}[5m]) >= 10
+rate({a="b"}[5m]) < 10
+rate({a="b"}[5m]) <= 10
+rate({a="b"}[5m]) == 10
+rate({a="b"}[5m]) != 10
+rate({a="b"}[5m]) == bool 1
+rate({a="b"}[5m]) + bool 1
+rate({a="b"}[5m]) % 2
+rate({a="b"}[5m]) and rate({c="d"}[5m])
+rate({a="b"}[5m]) or rate({c="d"}[5m])
+rate({a="b"}[5m]) unless rate({c="d"}[5m])
+rate({a="b"}[5m]) or rate({a="c"}[5m]) unless rate({a="d"}[5m])
+sum(count_over_time({a="b"}[1m])) / sum(count_over_time({a="b"}[1m]))
+rate({a="b"}[5m]) + 1 + 2
+rate({a="b"}[5m]) + (1 + 2)
+1 + rate({a="b"}[5m]) * 2 ^ 3 ^ 2
+rate({a="b"}[5m]) * 2 + rate({a="b"}[5m]) / 4 - 1
+rate({a="b"}[5m]) + rate({a="b"}[5m]) > rate({a="b"}[5m]) * 2
+rate({a="b"}[5m]) / 2 > bool 5 or rate({a="b"}[5m])
+(rate({a="b"}[5m]))
+((rate({a="b"}[5m])))
+(rate({a="b"}[5m]) + 1) * 2
+vector(1)
+vector(1.5)
+vector (1)
+vector(1e2)
+vector(0)
+vector(1) and rate({a="b"}[5m])
+vector(1) and vector(2)
+vector(1) > bool vector(2)
+vector(1) > bool 2
+2 > bool vector(1)
+rate({a="b"}[5m]) + vector(1)
+sum(rate({a="b"}[5m])) > vector(0.5)
+rate(({a="b"})[5m] | unwrap x)
+rate(({a="b"})[5m] offset 1m | unwrap x)
+rate(({a="b"})[5m] | unwrap x | y > 1)
+rate((({a="b"})[5m] | unwrap x))
+rate({a="b"} | ip = "x" [5m])
+{a="b"} | ip="x"
+{a="b"} | label_replace = "x"
+{a="b"} | foo > 5.5e-3
+{a="b"} | foo=1 and bar=2 , baz=3 or qux=4
+{a="b"} | foo=1 , bar=2 and baz=3 or qux=4
+{a="b"} | foo=1 or bar=2 , baz=3 and qux=4
+{a="b"} | foo=1 and bar=2 or baz=3 and qux=4
+{a="b"}|="x"|~"y"
+{a="b"}|foo>=5s
+vector(1) and vector(2) or vector(3)
+vector(1) + vector(2) * vector(3) ^ vector(4) ^ vector(5)
+vector(1) > bool vector(2) + vector(3)
+sum(count_over_time({a="b"}[5m])) == 2 != 3 > 4
+sum  by  (a)  (  rate  (  { a = "b" }  [ 5m ]  )  )
+sum(rate({a="b"}[5m]))by(a)
+sum (rate({a="b"}[5m])) By (a)
+8 % 3 + vector(1)
+-8 % 3 + vector(1)
+0 / 0 + vector(1)
+2 ^ 1024 + vector(1)
+1e21 + vector(1)
+0.1 + 0.2 + vector(1)
+
+0123
+{a="b"} | foo > 0123
+007 + vector(1)
+08.5
+
+# rejected by both parsers
+{a="b"} | foo > 5PB
+{a="b"} | foo > 0p
+{a=~")*(", b="c"}
+08
+09
+{a="b"} | foo > 08
+rate(({a="b"})[5m] | json | unwrap x)
+rate(({a="b"})[5m] |= "x")
+{a="b"} | pattern "<_> x"
+{a="b"} | foo > 0b1
+0x10
+0b1
+topk(5, {a="b"})
+{a="b"} |= "unterminated
+{a="b\q"}
+count_over_time({a="b"}[99999999999999999d])
+{a="b"} | foo > 1.5.5
+{a="b"} | foo > 5mb
+{a="b"} | label_format a==b
+{a="b"} | foo > 5EB
+{}
+{a=""}
+{a!="b"}
+{a!~"foo"}
+{a!~".+"}
+{a=~".*"}
+{a=~"("}
+{a="b"
+{a="b",}
+{,a="b"}
+{a="b" c="d"}
+{a=="b"}
+{a}
+{"a"="b"}
+{a.b="c"}
+{a-b="c"}
+{1a="c"}
+{json="x"}
+{by="x"}
+{offset="x"}
+{or="x"}
+{a='b'}
+{a="b"}{c="d"}
+{a="b"} {c="d"}
+a
+rate
+rate(
+"abc"
+1 +
++
+sum by (a)
+sum(rate({a="b"}[5m])) by
+sum by (a,b,) (rate({a="b"}[5m]))
+sum(rate({a="b"}[5m])) without (a,)
+sum by (a) (rate({a="b"}[5m])) by (b)
+sum by (a) ({a="b"})
+sum(rate({a="b"}))
+sum(1,2)
+topk(0, rate({a="b"}[5m]))
+topk(1.5, rate({a="b"}[5m]))
+topk(rate({a="b"}[5m]))
+rate({a="b"}[5m]) > bool
+rate({a="b"}[5m]) bool > 1
+rate({a="b"}[5m]) = 1
+rate({a="b"}[5m])  by (x)
+count_over_time({a="b"}[5m]) by (x)
+sum_over_time({a="b"}[5m])
+sum_over_time({a="b"} | unwrap x [5m]) by (y)
+count_over_time({a="b"} | unwrap x [5m])
+bytes_over_time({a="b"} | unwrap x [5m])
+rate({a="b"}[5m] offset 5m offset 6m)
+rate({a="b"} offset 5m [5m])
+count_over_time({a="b"}[1.5s])
+count_over_time({a="b"}[500us])
+count_over_time({a="b"}[5])
+count_over_time({a="b"}[ 5m ])
+count_over_time({a="b"}[1m1h])
+count_over_time({a="b"}[5m)
+count_over_time({a="b"}[5m]) + 
+min_over_time({a="b"} | unwrap x | json [5m])
+{a="b"} | unwrap x
+{a="b"} | foo = bar
+{a="b"} | foo == "bar"
+{a="b"} | foo > "bar"
+{a="b"} | foo > bar
+{a="b"} | foo and bar
+{a="b"} | foo=~"("
+{a="b"} |= 
+{a="b"} |= x
+{a="b"} |= 'x'
+{a="b"} | 
+{a="b"} |
+{a="b"} | drop
+{a="b"} | keep
+{a="b"} | label_format
+{a="b"} | label_format a=b,
+{a="b"} | label_format a
+{a="b"} | line_format
+{a="b"} | line_format a
+{a="b"} | json a=b
+{a="b"} | json a b
+{a="b"} | logfmt --foo
+{a="b"} | logfmt -strict
+-rate({a="b"}[5m])
+vector(-1)
+vector(a)
+vector(1)[5m]
+{a="b"} + 1
+1 + {a="b"}
+{a="b"} |= "x" + 1
+rate({a="b"}[5m]) + {a="b"}
+1 and 2
+rate({a="b"}[5m]) and 1
+1 or rate({a="b"}[5m])
+({a="b"}) |= "x"
+{a="b"} |= "x" |= 
+({a="b"}
+rate({a="b"}[5m]))

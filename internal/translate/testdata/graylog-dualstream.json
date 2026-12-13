@@ -1,0 +1,98 @@
+{
+  "schema": [
+    {
+      "column_type": "field",
+      "type": "date",
+      "function": "",
+      "field": "timestamp",
+      "name": "field: timestamp"
+    },
+    {
+      "column_type": "field",
+      "type": "string",
+      "function": "",
+      "field": "message",
+      "name": "field: message"
+    },
+    {
+      "column_type": "field",
+      "type": "string",
+      "function": "",
+      "field": "source",
+      "name": "field: source"
+    },
+    {
+      "column_type": "field",
+      "type": "string",
+      "function": "",
+      "field": "facility",
+      "name": "field: facility"
+    },
+    {
+      "column_type": "field",
+      "type": "numeric",
+      "function": "",
+      "field": "level",
+      "name": "field: level"
+    },
+    {
+      "column_type": "field",
+      "type": "string",
+      "function": "",
+      "field": "service",
+      "name": "field: service"
+    },
+    {
+      "column_type": "field",
+      "type": "string",
+      "function": "",
+      "field": "trace_id",
+      "name": "field: trace_id"
+    },
+    {
+      "column_type": "field",
+      "type": "stream",
+      "function": "",
+      "field": "streams",
+      "name": "field: streams"
+    },
+    {
+      "column_type": "field",
+      "type": "string",
+      "function": "",
+      "field": "gl2_message_id",
+      "name": "field: gl2_message_id"
+    },
+    {
+      "column_type": "field",
+      "type": "numeric",
+      "function": "",
+      "field": "gl2_accounted_message_size",
+      "name": "field: gl2_accounted_message_size"
+    }
+  ],
+  "datarows": [
+    [
+      "2026-12-10T12:11:28.000Z",
+      "DUALSTREAM probe error",
+      "web-1",
+      "app",
+      3,
+      "web",
+      "-",
+      [
+        "",
+        "app"
+      ],
+      "fixture-dualstream-message",
+      180
+    ]
+  ],
+  "metadata": {
+    "effective_timerange": {
+      "type": "absolute",
+      "from": "2026-12-10T00:00:00Z",
+      "to": "2026-12-11T00:00:00Z"
+    }
+  }
+}

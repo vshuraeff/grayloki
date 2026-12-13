@@ -1,0 +1,128 @@
+apiVersion: 1
+datasources:
+  - name: Loki via sniffer
+    uid: loki-sniffed
+    type: loki
+    access: proxy
+    url: http://sniffer:3101
+    isDefault: true
+    jsonData:
+      httpHeaderName1: X-Grayloki-Workload
+    secureJsonData:
+      httpHeaderValue1: lab-workload-secret
+    # links that Explore shows in the details of a line; $$ is a literal dollar sign
+    correlations:
+      - targetUID: loki-sniffed
+        label: Request
+        description: all lines of this request, in every service
+        type: query
+        config:
+          field: Line
+          target:
+            expr: '{service_name=~".+"} | trace_id="$${trace}"'
+            queryType: range
+          transformations:
+            - type: regex
+              field: Line
+              expression: 'trace_id["=: ]+(?<trace>[0-9a-f]{32})'
+      - targetUID: loki-sniffed
+        label: Order
+        description: all lines of this order
+        type: query
+        config:
+          field: Line
+          target:
+            expr: '{service_name=~".+"} | order_id="$${order}"'
+            queryType: range
+          transformations:
+            - type: regex
+              field: Line
+              expression: 'order_id["=: ]+(?<order>ord-[0-9-]+)'
+      - targetUID: loki-sniffed
+        label: Client address
+        description: everything this address did
+        type: query
+        config:
+          field: Line
+          target:
+            expr: '{service_name=~".+"} | client_ip="$${ip}"'
+            queryType: range
+          transformations:
+            - type: regex
+              field: Line
+              expression: '(?:client_ip=|^)(?<ip>[0-9]{1,3}(?:\.[0-9]{1,3}){3})'
+      - targetUID: grayloki
+        label: Request in grayloki
+        description: the same lines from the other datasource, to compare
+        type: query
+        config:
+          field: Line
+          target:
+            expr: '{service_name=~".+"} | trace_id="$${trace}"'
+            queryType: range
+          transformations:
+            - type: regex
+              field: Line
+              expression: 'trace_id["=: ]+(?<trace>[0-9a-f]{32})'
+  - name: grayloki
+    uid: grayloki
+    type: loki
+    access: proxy
+    url: http://grayloki:3100
+    jsonData:
+      httpHeaderName1: X-Grayloki-Workload
+    secureJsonData:
+      httpHeaderValue1: $__file{/run/secrets/grayloki_workload}
+    correlations:
+      - targetUID: grayloki
+        label: Request
+        description: all lines of this request, in every service
+        type: query
+        config:
+          field: Line
+          target:
+            expr: '{service_name=~".+"} | trace_id="$${trace}"'
+            queryType: range
+          transformations:
+            - type: regex
+              field: Line
+              expression: 'trace_id["=: ]+(?<trace>[0-9a-f]{32})'
+      - targetUID: grayloki
+        label: Order
+        description: all lines of this order
+        type: query
+        config:
+          field: Line
+          target:
+            expr: '{service_name=~".+"} | order_id="$${order}"'
+            queryType: range
+          transformations:
+            - type: regex
+              field: Line
+              expression: 'order_id["=: ]+(?<order>ord-[0-9-]+)'
+      - targetUID: grayloki
+        label: Client address
+        description: everything this address did
+        type: query
+        config:
+          field: Line
+          target:
+            expr: '{service_name=~".+"} | client_ip="$${ip}"'
+            queryType: range
+          transformations:
+            - type: regex
+              field: Line
+              expression: '(?:client_ip=|^)(?<ip>[0-9]{1,3}(?:\.[0-9]{1,3}){3})'
+      - targetUID: loki-sniffed
+        label: Request in Loki
+        description: the same lines from the other datasource, to compare
+        type: query
+        config:
+          field: Line
+          target:
+            expr: '{service_name=~".+"} | trace_id="$${trace}"'
+            queryType: range
+          transformations:
+            - type: regex
+              field: Line
+              expression: 'trace_id["=: ]+(?<trace>[0-9a-f]{32})'

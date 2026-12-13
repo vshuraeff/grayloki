@@ -1,0 +1,47 @@
+# Queries where grayloki and Loki are known to differ. Each must still differ
+# (TestDivergences) and must be explained in README.md.
+
+# Line filters and parser stages grayloki does not support
+{a="b"} |= ip("1.1.1.1")
+{a="b"} | foo = ip("1.1.1.1")
+{a="b"} |> "<_> x"
+{a="b"} !> "x"
+{a="b"} | regexp "(?P<x>.*)"
+{a="b"} | unpack
+
+# Functions grayloki does not support
+label_replace(rate({a="b"}[5m]), "x", "$1", "y", "(.*)")
+quantile_over_time(0.9, {a="b"} | unwrap x [5m])
+stddev_over_time({a="b"} | unwrap x [5m])
+stdvar_over_time({a="b"} | unwrap x [5m])
+first_over_time({a="b"} | unwrap x [5m])
+last_over_time({a="b"} | unwrap x [5m])
+rate_counter({a="b"} | unwrap x [5m])
+stddev(rate({a="b"}[5m]))
+stdvar(rate({a="b"}[5m]))
+sort(rate({a="b"}[5m]))
+sort_desc(rate({a="b"}[5m]))
+approx_topk(3, rate({a="b"}[5m]))
+variants(rate({a="b"}[5m])) of ({a="b"}[5m])
+
+# Vector matching modifiers
+rate({a="b"}[5m]) / on(a) rate({a="b"}[5m])
+rate({a="b"}[5m]) * ignoring(a) group_left rate({a="b"}[5m])
+sum(rate({a="b"}[5m])) / ignoring (x) sum(rate({c="d"}[5m]))
+
+# Go lexer leftovers
+{a="b"} // c
+{a="b"} /* c */
+{a="b"} | foo > 1_0
+1_000
+{a="b"} | foo > 0x10
+
+# Unrecognised characters
+{$="0"}
+
+# Canonical string differs
+sum by () (rate({a="b"}[5m]))
+{a="b"} | foo >= 1KiB
+{a="b"} | foo >= 1234567B
+{a="b"} | foo > 5GiB
+vector(1e-7)
