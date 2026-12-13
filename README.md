@@ -57,7 +57,7 @@ services:
       - ./grayloki.yaml:/etc/grafana/provisioning/datasources/grayloki.yaml:ro
 
   grayloki:
-    image: ghcr.io/vshuraeff/grayloki:latest
+    image: vshuraeff/grayloki:latest
     environment:
       GRAYLOKI_LISTEN: ":3100"
       GRAYLOKI_GRAYLOG_URL: http://graylog:9000
@@ -142,18 +142,25 @@ Lists are comma-separated. Durations accept Go units such as `250ms` and `1s`.
 ## Images and releases
 
 The [GitHub Actions workflow](.github/workflows/docker.yml) tests the Go
-module and builds `linux/amd64` and `linux/arm64` images for GitHub Container Registry.
+module and publishes the same `linux/amd64` and `linux/arm64` images to
+[Docker Hub](https://hub.docker.com/r/vshuraeff/grayloki) (`vshuraeff/grayloki`)
+and [GitHub Container Registry](https://github.com/vshuraeff/grayloki/pkgs/container/grayloki)
+(`ghcr.io/vshuraeff/grayloki`).
 A push to `master` alone does not publish an image.
 
-| Git tag | Docker tags for `ghcr.io/vshuraeff/grayloki` |
+| Git tag | Image tags in both registries |
 | --- | --- |
 | `v1.0.0` | `1.0.0`, `latest` |
 | `v1.0.1-rc.1` | `1.0.1-rc.1` |
 
 Use SemVer tags prefixed with `v` and omit build metadata. Each stable
 release updates `latest`. Pin a version for reproducible deployments.
-The workflow publishes with the repository's built-in `GITHUB_TOKEN`
-and `packages: write` permission.
+To republish a stable release, run **Publish Docker image** from `master`
+and enter the existing Git tag. This also updates `latest` in both registries.
+
+The workflow uses `GITHUB_TOKEN` with `packages: write` for GHCR. For Docker Hub,
+it uses the GitHub repository owner's username and the Actions secret
+`DOCKERHUB_CI_TOKEN` with repository read and write permissions.
 
 ## Local development
 
