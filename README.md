@@ -57,7 +57,7 @@ services:
       - ./grayloki.yaml:/etc/grafana/provisioning/datasources/grayloki.yaml:ro
 
   grayloki:
-    image: vshuraeff/grayloki:latest
+    image: ghcr.io/vshuraeff/grayloki:latest
     environment:
       GRAYLOKI_LISTEN: ":3100"
       GRAYLOKI_GRAYLOG_URL: http://graylog:9000
@@ -142,18 +142,18 @@ Lists are comma-separated. Durations accept Go units such as `250ms` and `1s`.
 ## Images and releases
 
 The [GitHub Actions workflow](.github/workflows/docker.yml) tests the Go
-module and builds `linux/amd64` and `linux/arm64` images for Docker Hub.
+module and builds `linux/amd64` and `linux/arm64` images for GitHub Container Registry.
 A push to `master` alone does not publish an image.
 
-| Git tag | Docker tags for `vshuraeff/grayloki` |
+| Git tag | Docker tags for `ghcr.io/vshuraeff/grayloki` |
 | --- | --- |
-| `v1.2.3` | `1.2.3`, `latest` |
-| `v1.2.4-rc.1` | `1.2.4-rc.1` |
+| `v1.0.0` | `1.0.0`, `latest` |
+| `v1.0.1-rc.1` | `1.0.1-rc.1` |
 
 Use SemVer tags prefixed with `v` and omit build metadata. Each stable
 release updates `latest`. Pin a version for reproducible deployments.
-The workflow requires a GitHub Actions secret named `DOCKERHUB_TOKEN`
-with write access to the Docker Hub repository.
+The workflow publishes with the repository's built-in `GITHUB_TOKEN`
+and `packages: write` permission.
 
 ## Local development
 
