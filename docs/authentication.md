@@ -9,16 +9,24 @@ The two systems can use different passwords.
 
 | Grafana login | Graylog local | Graylog LDAP | Graylog native OIDC | `GRAYLOKI_ALLOWED_AUTH` |
 | --- | --- | --- | --- | --- |
-| Local password | Tested | Untested | Untested | `local` plus UID bindings |
+| Local password | Tested | Tested | Untested | `local` plus UID bindings |
 | LDAP | Tested | Tested | Untested | `ldap` (default) |
-| Generic OAuth via Keycloak | Tested | Untested | Untested | `oauth_generic_oauth` |
+| Generic OAuth via Keycloak | Tested | Tested | Untested | `oauth_generic_oauth` |
 
 Tested means a browser query returned Graylog data in Grafana. The lab used
 Grafana 13.3.3, Graylog Open 7.2.3, GLauth 2.5.5 and Keycloak 26.4.7.
-The dual LDAP check used a separate Graylog instance with LDAP enabled.
+The Graylog LDAP column used a separate instance with LDAP enabled.
+The [browser lab](../lab/auth/README.md) uses local Graylog accounts by default.
+
+For the two mixed LDAP checks, Alice signed in to Grafana locally and Bob
+used the Keycloak redirect. Both signed in to Graylog through LDAP with the
+Reader role. Both saw a message from a shared stream. Only Bob saw the
+restricted stream. After we transferred its read permission to Alice, only
+Alice saw that message on the next query, without either user signing in again.
+
 Graylog's [native OIDC integration](https://go2docs.graylog.org/current/setting_up_graylog/oidc.html)
-requires Enterprise. The Keycloak test covered the Grafana redirect and a
-local Graylog user. Verify other combinations on your deployment before use.
+requires Enterprise. All three entries in that column remain unverified.
+The Keycloak checks exercised the Grafana side of OIDC.
 
 ## Shared setup
 
