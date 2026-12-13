@@ -7,11 +7,11 @@ The two systems can use different passwords.
 
 ## Compatibility matrix
 
-| Grafana login | Graylog local | Graylog LDAP | Graylog native OIDC | `GRAYLOKI_ALLOWED_AUTH` |
-| --- | --- | --- | --- | --- |
-| Local password | Tested | Tested | Untested | `local` plus UID bindings |
-| LDAP | Tested | Tested | Untested | `ldap` (default) |
-| Generic OAuth via Keycloak | Tested | Tested | Untested | `oauth_generic_oauth` |
+| Grafana login | Graylog local | Graylog LDAP | Graylog via OAuth2 Proxy | Graylog native OIDC | `GRAYLOKI_ALLOWED_AUTH` |
+| --- | --- | --- | --- | --- | --- |
+| Local password | Tested | Tested | Tested | Untested | `local` plus UID bindings |
+| LDAP | Tested | Tested | Tested | Untested | `ldap` (default) |
+| Generic OAuth via Keycloak | Tested | Tested | Tested | Untested | `oauth_generic_oauth` |
 
 Tested means a browser query returned Graylog data in Grafana. The lab used
 Grafana 13.3.3, Graylog Open 7.2.3, GLauth 2.5.5 and Keycloak 26.4.7.
@@ -26,7 +26,8 @@ Alice saw that message on the next query, without either user signing in again.
 
 Graylog's [native OIDC integration](https://go2docs.graylog.org/current/setting_up_graylog/oidc.html)
 requires Enterprise. All three entries in that column remain unverified.
-The Keycloak checks exercised the Grafana side of OIDC.
+For Graylog Open, we recommend [OAuth2 Proxy](#graylog-open-sso-with-oauth2-proxy)
+when you want users to sign in to the Graylog web interface through Keycloak.
 
 ## Shared setup
 
@@ -40,7 +41,8 @@ The Keycloak checks exercised the Grafana side of OIDC.
    to Graylog first. Check the actual username in each application.
 3. Enable [trusted header authentication](https://go2docs.graylog.org/current/setting_up_graylog/trusted_header_authentication.htm)
    in Graylog. Match the header to `GRAYLOKI_TRUSTED_HEADER` (default
-   `Remote-User`). Restrict `trusted_proxies` to Grayloki's source address.
+   `Remote-User`). Trust only Grayloki's source address and, if present,
+   the web SSO proxy's address in `trusted_proxies`.
    Keep this connection private and use TLS across network boundaries.
 4. Add one of the following configurations to the Grayloki service, then
    recreate it with `docker compose up -d --force-recreate grayloki`.
@@ -116,10 +118,126 @@ the lab uses `openid profile email` and `login_attribute_path = preferred_userna
 Make sure the provider controls this attribute and users cannot rename themselves.
 Keep the Grayloki issuer set to Grafana's root URL even when Grafana uses OIDC.
 
-If Graylog uses OIDC, configure its client separately and verify that its
+If Graylog uses native OIDC, configure its client separately and verify that its
 resulting username matches Grafana's login. The trusted header setup still
 applies. Other Grafana OAuth connectors can report a different method name.
 Allow only the exact method you have verified.
+
+## Graylog Open SSO with OAuth2 Proxy
+
+**Recommended for Keycloak SSO on Graylog Open.** Use two OIDC clients in
+one realm. Grafana handles its own login. [OAuth2 Proxy](https://github.com/oauth2-proxy/oauth2-proxy)
+handles the Graylog browser login. Grayloki continues to query Graylog directly.
+If users only need SSO in Grafana, skip the proxy.
+
+```text
+Browser → OAuth2 Proxy → Graylog web interface
+Browser → Grafana → Grayloki → Graylog REST API
+```
+
+### 1. Align identities
+
+Create the Graylog accounts and grant stream access before testing. The proxy
+does not provision users or synchronize groups. Require a stable, unique,
+administrator-controlled `preferred_username` in Keycloak. Its value must match
+the Graylog username and Grafana login exactly.
+
+Register a confidential client named `graylog-web` in Keycloak. Enable the
+authorization code flow with PKCE S256 and register the exact redirect URI
+`https://logs.example.com/oauth2/callback`. The other client belongs to
+[Grafana](#generic-oauth-and-oidc) and has its own callback. Restrict client
+access in Keycloak to the intended users.
+
+### 2. Configure both trusted callers
+
+Set Graylog's external URI to the public proxy URL, for example
+`https://logs.example.com/`. Under **System → Authentication → Authenticators**, enable
+trusted header authentication and set the username header to
+**`X-Forwarded-Preferred-Username`**. OAuth2 Proxy supplies it from
+`preferred_username`. Do not assume `X-Forwarded-User` contains the login.
+
+Give OAuth2 Proxy and Grayloki stable, distinct source addresses. For example,
+if Graylog sees them as `192.0.2.10` and `192.0.2.11`, use the following
+settings on the Graylog container. Replace both example addresses.
+
+```yaml
+environment:
+  GRAYLOG_HTTP_EXTERNAL_URI: https://logs.example.com/
+  GRAYLOG_TRUSTED_PROXIES: "192.0.2.10/32,192.0.2.11/32"
+```
+
+Keep the Graylog backend private. Trust individual addresses only. Make sure
+no other workload shares a trusted source address through network translation.
+Strip incoming identity headers at the public edge and keep OAuth2 Proxy's
+default header stripping enabled.
+
+Set the same header on Grayloki. Retain the other [required settings](../README.md#configuration).
+The example uses Generic OAuth in Grafana. For local or LDAP login, use the
+corresponding row in the matrix.
+
+```yaml
+environment:
+  GRAYLOKI_TRUSTED_HEADER: X-Forwarded-Preferred-Username
+  GRAYLOKI_GRAYLOG_URL: http://graylog:9000
+  GRAYLOKI_ALLOWED_AUTH: oauth_generic_oauth
+```
+
+### 3. Run the proxy
+
+This Compose fragment assumes an HTTPS ingress forwarding the entire
+`logs.example.com` host to `oauth2-proxy:4180` on a private network.
+Replace the example hostnames, realm and email domain. The issuer must be
+reachable by both browsers and the proxy. Use TLS for upstream traffic
+across network boundaries.
+
+```yaml
+services:
+  oauth2-proxy:
+    image: quay.io/oauth2-proxy/oauth2-proxy:v7.15.6
+    environment:
+      OAUTH2_PROXY_CLIENT_SECRET: ${GRAYLOG_WEB_CLIENT_SECRET:?provide the Keycloak client secret}
+      OAUTH2_PROXY_COOKIE_SECRET: ${GRAYLOG_WEB_COOKIE_SECRET:?provide a separate random cookie key}
+    command:
+      - --http-address=0.0.0.0:4180
+      - --provider=oidc
+      - --client-id=graylog-web
+      - --oidc-issuer-url=https://sso.example.com/realms/company
+      - --redirect-url=https://logs.example.com/oauth2/callback
+      - --scope=openid profile email
+      - --code-challenge-method=S256
+      - --email-domain=example.com
+      - --cookie-secure=true
+      - --pass-basic-auth=false
+      - --pass-user-headers=true
+      - --skip-provider-button=true
+      - --request-logging=false
+      - --upstream=http://graylog:9000/
+```
+
+Supply the client secret and an independent random 32-byte cookie key in
+[OAuth2 Proxy's supported format](https://oauth2-proxy.github.io/oauth2-proxy/configuration/overview/)
+through your deployment's secret manager. Keep both separate from the
+Grafana–Grayloki workload secret.
+
+### 4. Verify the result
+
+1. In a fresh browser profile, open the public Graylog URL. Sign in at
+   Keycloak. Confirm the Graylog user menu shows the expected login without
+   a Graylog password prompt.
+2. Open Grafana in the same profile and select **Sign in with Keycloak**.
+   With an active Keycloak session, the redirect should complete without
+   another password prompt. Local and LDAP Grafana users still use their
+   own login form.
+3. Compare Graylog Search and a Grafana query for two users who can both
+   read a shared stream but have different access to a restricted stream.
+   Verify actual messages in both interfaces.
+
+We tested OAuth2 Proxy 7.15.6 with Keycloak 26.4.7 and two existing Graylog
+Open 7.2.3 accounts. Both interfaces showed the same messages. Transferring
+the restricted stream permission changed both views on the next query.
+The lab used loopback HTTP with separate browser and container OIDC endpoints.
+The HTTPS ingress and automatic discovery example above is a deployment
+template. Single logout was not tested.
 
 ## Mixed deployments and checks
 

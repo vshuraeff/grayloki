@@ -51,7 +51,7 @@ Deployment note: Grafana accounts that should reach grayloki must be directory a
 ## Graylog access
 
 - Session broker: `GET /api/system/sessions` with header `Remote-User: <login>` and `X-Requested-By: grayloki`; a response with `is_valid=false` is an authentication failure (`401`). Use `Authorization: Basic base64(<session_id>:session)` afterwards. Cache sessions per login; on a `401` from Graylog drop the cached session and retry once. Permission changes take effect on the existing session (observed: revoking bob's audit share changed his next query on the same session), so no permission-based invalidation is needed.
-- grayloki's address (IPv4 and IPv6) must be the only entry in Graylog `trusted_proxies`. In the lab, call Graylog by IPv4 (`172.31.77.10`): the name resolved to IPv6 and was refused.
+- Restrict Graylog `trusted_proxies` to the individual addresses of grayloki and any explicitly configured [web SSO proxy](authentication.md#graylog-open-sso-with-oauth2-proxy). Both use the same username header, default `Remote-User`. In the lab, call Graylog by IPv4 (`172.31.77.10`): the name resolved to IPv6 and was refused.
 - Endpoints (shapes observed on 7.2.3):
   - `POST /api/search/messages`: `{query, streams?, timerange:{type:"absolute", from, to}, sort, sort_order, from, size, fields}` returns `{schema:[{column_type, type, field, name}], datarows:[[...]], metadata:{effective_timerange}}`.
   - `POST /api/search/aggregate`: `{query, streams?, timerange, group_by:[{field, timeunit?|limit?}], metrics:[{function, field?}]}` with the same response shape. `timeunit` down to `1s` works and zero-fills buckets (3581 rows for one hour); grouping by `timestamp` and a field in one call works; `limit` caps field groups.

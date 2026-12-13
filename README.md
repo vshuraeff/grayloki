@@ -15,7 +15,9 @@ for differences from Loki.
 
 See [authentication and compatibility](docs/authentication.md) for local
 accounts with independent passwords, LDAP, and Generic OAuth with OIDC.
-The guide includes a tested combinations matrix and setup instructions.
+For browser SSO with Graylog Open, we recommend
+[Keycloak and OAuth2 Proxy](docs/authentication.md#graylog-open-sso-with-oauth2-proxy).
+The proxy is optional and only handles access to the Graylog web interface.
 
 ## Add Grayloki to an existing Docker Compose stack
 
@@ -30,10 +32,10 @@ Before starting, check these prerequisites.
   [local accounts](docs/authentication.md#local-accounts) or
   [Generic OAuth](docs/authentication.md#generic-oauth-and-oidc), change the
   authentication settings in the Grayloki service.
-- Enable trusted header authentication in Graylog with `Remote-User`. Assign
-  Grayloki a stable source address on the Graylog network and restrict
-  Graylog's `trusted_proxies` to that address. Do not trust the whole Docker
-  subnet. Check the address family if the Graylog hostname resolves to IPv6.
+- Enable trusted header authentication in Graylog. This example uses
+  `Remote-User` and trusts only Grayloki's stable source address. If using
+  OAuth2 Proxy, follow the [shared header and proxy settings](docs/authentication.md#graylog-open-sso-with-oauth2-proxy)
+  instead. Do not trust the whole Docker subnet.
 - Prepare one random workload secret outside the repository, for example
   with `openssl rand -hex -out grayloki_workload 32` in your deployment
   directory. Both containers must be able to read the same file (Grafana UID
