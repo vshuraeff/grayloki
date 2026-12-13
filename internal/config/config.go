@@ -34,6 +34,7 @@ type Config struct {
 	WorkloadHeader  string
 	WorkloadSecret  Secret
 	AllowedAuth     []string
+	LocalUsers      []string
 	DenyUsers       []string
 	TrustedHeader   string
 	ServiceField    string
@@ -56,6 +57,7 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 		GrafanaAudience: l.str("GRAYLOKI_GRAFANA_AUDIENCE", "org:1"),
 		WorkloadHeader:  l.str("GRAYLOKI_WORKLOAD_HEADER", "X-Grayloki-Workload"),
 		AllowedAuth:     l.list("GRAYLOKI_ALLOWED_AUTH", "ldap"),
+		LocalUsers:      l.list("GRAYLOKI_LOCAL_USERS", ""),
 		DenyUsers:       l.list("GRAYLOKI_DENY_USERS", "admin"),
 		TrustedHeader:   l.str("GRAYLOKI_TRUSTED_HEADER", "Remote-User"),
 		ServiceField:    l.str("GRAYLOKI_SERVICE_FIELD", "source"),

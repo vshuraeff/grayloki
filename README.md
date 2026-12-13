@@ -13,6 +13,10 @@ You can keep your existing ingestion pipeline. Grayloki stores no log data and
 does not accept Loki pushes. See [supported queries and limits](docs/design.md)
 for differences from Loki.
 
+See [authentication and compatibility](docs/authentication.md) for local
+accounts with independent passwords, LDAP, and Generic OAuth with OIDC.
+The guide includes a tested combinations matrix and setup instructions.
+
 ## Add Grayloki to an existing Docker Compose stack
 
 The example assumes Grafana and Graylog are reachable as `grafana:3000` and
@@ -21,9 +25,11 @@ includes a complete example with Grafana 13.3.3, Graylog 7.2.3 and LDAP.
 
 Before starting, check these prerequisites.
 
-- Grafana sends a signed `X-Grafana-Id` for the logged-in user. The default
-  policy accepts directory accounts created through LDAP, with matching
-  Graylog usernames. Keep those accounts free of local Grafana passwords.
+- Grafana sends a signed `X-Grafana-Id` for the logged-in user. The login
+  must exactly match the Graylog username. The example uses LDAP. For
+  [local accounts](docs/authentication.md#local-accounts) or
+  [Generic OAuth](docs/authentication.md#generic-oauth-and-oidc), change the
+  authentication settings in the Grayloki service.
 - Enable trusted header authentication in Graylog with `Remote-User`. Assign
   Grayloki a stable source address on the Graylog network and restrict
   Graylog's `trusted_proxies` to that address. Do not trust the whole Docker
@@ -119,7 +125,8 @@ Lists are comma-separated. Durations accept Go units such as `250ms` and `1s`.
 | `GRAYLOKI_GRAFANA_AUDIENCE` | `org:1` | Expected token audience for the Grafana organization. |
 | `GRAYLOKI_WORKLOAD_SECRET_FILE` | Required | Path inside the container to the shared, nonempty secret file. Trailing line endings are removed. |
 | `GRAYLOKI_WORKLOAD_HEADER` | `X-Grayloki-Workload` | Must match the custom header configured on the Loki data source. |
-| `GRAYLOKI_ALLOWED_AUTH` | `ldap` | Allowed Grafana `authenticatedBy` values. Only allow providers that control usernames. |
+| `GRAYLOKI_ALLOWED_AUTH` | `ldap` | Allowed Grafana methods, e.g. `local`, `ldap`, `oauth_generic_oauth` or a comma-separated list. |
+| `GRAYLOKI_LOCAL_USERS` | Unset | Required only with `local`. Comma-separated Grafana UID and login pairs such as `uid1=alice,uid2=bob`. |
 | `GRAYLOKI_DENY_USERS` | `admin` | Grafana logins blocked from querying Graylog. |
 | `GRAYLOKI_TRUSTED_HEADER` | `Remote-User` | Header configured for Graylog trusted authentication. |
 | `GRAYLOKI_SERVICE_FIELD` | `source` | Graylog field mapped to the Loki `service_name` label. |

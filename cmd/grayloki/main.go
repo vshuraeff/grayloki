@@ -44,6 +44,7 @@ func run(ctx context.Context, logger *slog.Logger) error {
 		Issuer:         cfg.GrafanaIssuer,
 		Audience:       cfg.GrafanaAudience,
 		AllowedAuth:    cfg.AllowedAuth,
+		LocalUsers:     cfg.LocalUsers,
 		DenyUsers:      cfg.DenyUsers,
 		Now:            time.Now,
 		Client:         &http.Client{Timeout: 10 * time.Second},

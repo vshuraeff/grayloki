@@ -24,6 +24,7 @@ type jwsHeader struct {
 type claims struct {
 	Iss             string   `json:"iss"`
 	Sub             string   `json:"sub"`
+	Identifier      string   `json:"identifier"`
 	Aud             audience `json:"aud"`
 	Exp             *float64 `json:"exp"`
 	Nbf             *float64 `json:"nbf"`

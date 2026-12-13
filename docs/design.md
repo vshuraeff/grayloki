@@ -41,7 +41,7 @@ Every request, the tail upgrade included, passes these checks in order; any fail
 
 1. Workload header (default `X-Grayloki-Workload`) equals the configured secret, compared in constant time. Grafana sends it from the datasource's `jsonData.httpHeaderName1` / `secureJsonData.httpHeaderValue1` (observed on query, resource and tail paths).
 2. `X-Grafana-Id` is a compact JWS, `alg=ES256`, `kid` found in the JWKS fetched from `<grafana>/api/signing-keys/keys` (cache keys; refetch at most once per minute on an unknown `kid`). `iss` equals the configured issuer (Grafana `root_url`), `aud` equals the configured audience (`org:<id>`), `exp` in the future with at most 30 s skew, `type` equals `user`.
-3. `authenticatedBy` is in the allowlist (default `ldap`). Local Grafana users can rename their own login (observed in the lab while `alice` was a local account: `PUT /api/user` set login `carl`), so `password` is allowed only by explicit configuration. The lab runs with the default `ldap` and directory-created accounts.
+3. External `authenticatedBy` values must match an allowed method exactly (default `ldap`). Missing, empty, `password` and `local` methods require explicit `local` mode and an exact binding of signed Grafana `identifier` (user UID) to `username`. A local user can change their login. A login alone cannot authorize a local account. See [authentication](authentication.md).
 4. `username` is not in the deny list (default `admin`).
 
 `Principal{Subject, Login, Email, Org, AuthenticatedBy}`; `Login` is the Graylog username. `X-Grafana-User` is never trusted. Requests without a user (alert evaluation sends only `FromAlert` and `X-Rule-*`) are rejected.
@@ -124,7 +124,8 @@ No response is cached across users; nothing but sessions is cached per user.
 | `GRAYLOKI_GRAFANA_AUDIENCE` | `org:1` | expected `aud` |
 | `GRAYLOKI_WORKLOAD_HEADER` | `X-Grayloki-Workload` | header name |
 | `GRAYLOKI_WORKLOAD_SECRET_FILE` | required | file holding the secret |
-| `GRAYLOKI_ALLOWED_AUTH` | `ldap` | comma list of `authenticatedBy` values |
+| `GRAYLOKI_ALLOWED_AUTH` | `ldap` | comma list of external methods and/or `local` |
+| `GRAYLOKI_LOCAL_USERS` | unset | comma list of `uid=login` bindings, required exactly when local access is enabled |
 | `GRAYLOKI_DENY_USERS` | `admin` | comma list |
 | `GRAYLOKI_TRUSTED_HEADER` | `Remote-User` | Graylog trusted header name |
 | `GRAYLOKI_SERVICE_FIELD` | `source` | field for `service_name` |

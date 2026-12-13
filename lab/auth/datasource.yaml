@@ -1,0 +1,11 @@
+apiVersion: 1
+datasources:
+  - name: grayloki
+    uid: grayloki
+    type: loki
+    access: proxy
+    url: http://auth-grayloki:3100
+    jsonData:
+      httpHeaderName1: X-Grayloki-Workload
+    secureJsonData:
+      httpHeaderValue1: $__file{/run/secrets/grayloki_workload}

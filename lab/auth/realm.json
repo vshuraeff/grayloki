@@ -1,0 +1,21 @@
+{
+  "realm": "lab",
+  "enabled": true,
+  "sslRequired": "none",
+  "clients": [{
+    "clientId": "grafana",
+    "publicClient": true,
+    "standardFlowEnabled": true,
+    "attributes": {"pkce.code.challenge.method": "S256"},
+    "redirectUris": ["http://127.0.0.1:23030/login/generic_oauth"]
+  }],
+  "users": [{
+    "username": "bob",
+    "email": "bob@example.test",
+    "emailVerified": true,
+    "firstName": "Bob",
+    "lastName": "Lab",
+    "enabled": true,
+    "credentials": [{"type": "password", "value": "lab-bob-only", "temporary": false}]
+  }]
+}

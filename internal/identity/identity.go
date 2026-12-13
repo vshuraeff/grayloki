@@ -62,7 +62,8 @@ type Config struct {
 	JWKSURL        string        // <grafana>/api/signing-keys/keys
 	Issuer         string        // grafana root_url
 	Audience       string        // org:<id>
-	AllowedAuth    []string      // accepted authenticatedBy values, matched exactly
+	AllowedAuth    []string      // local or exact external authenticatedBy values
+	LocalUsers     []string      // grafana uid=login pairs
 	DenyUsers      []string      // usernames always rejected, matched case-insensitively
 	JWKSRefresh    time.Duration // snapshot age that starts a refetch; 5m when zero
 	JWKSMaxAge     time.Duration // snapshot age past which every token is rejected; 1h when zero
@@ -73,15 +74,16 @@ type Config struct {
 
 // Verifier authenticates requests against a Config.
 type Verifier struct {
-	header    string
-	secretSum [sha256.Size]byte
-	issuer    string
-	audience  string
-	allowed   []string
-	denied    []string
-	now       func() time.Time
-	logger    *slog.Logger
-	keys      *keySet
+	header     string
+	secretSum  [sha256.Size]byte
+	issuer     string
+	audience   string
+	allowed    []string
+	localUsers map[string]string
+	denied     []string
+	now        func() time.Time
+	logger     *slog.Logger
+	keys       *keySet
 }
 
 // New validates cfg and returns a Verifier; signing keys are fetched on first use.
@@ -118,19 +120,39 @@ func New(cfg Config) (*Verifier, error) {
 	if len(allowed) == 0 {
 		return nil, errors.New("identity: no authenticatedBy value is allowed")
 	}
+	if slices.Contains(allowed, "password") {
+		return nil, errors.New("identity: replace password in GRAYLOKI_ALLOWED_AUTH with local and configure GRAYLOKI_LOCAL_USERS")
+	}
+	if slices.Contains(allowed, "local") != (len(cfg.LocalUsers) > 0) {
+		return nil, errors.New("identity: configure GRAYLOKI_LOCAL_USERS and local in GRAYLOKI_ALLOWED_AUTH together")
+	}
+	localUsers := make(map[string]string, len(cfg.LocalUsers))
+	logins := make(map[string]bool, len(cfg.LocalUsers))
+	for _, pair := range cfg.LocalUsers {
+		uid, login, ok := strings.Cut(pair, "=")
+		if !ok || !plainLogin(uid) || !plainLogin(login) || strings.Contains(login, "=") {
+			return nil, errors.New("identity: expected uid=login pairs in GRAYLOKI_LOCAL_USERS")
+		}
+		if localUsers[uid] != "" || logins[login] {
+			return nil, errors.New("identity: duplicate uid or login in GRAYLOKI_LOCAL_USERS")
+		}
+		localUsers[uid] = login
+		logins[login] = true
+	}
 	logger := cfg.Logger
 	if logger == nil {
 		logger = slog.New(slog.DiscardHandler)
 	}
 	return &Verifier{
-		header:    cfg.WorkloadHeader,
-		secretSum: sha256.Sum256(cfg.WorkloadSecret),
-		issuer:    cfg.Issuer,
-		audience:  cfg.Audience,
-		allowed:   allowed,
-		denied:    nonEmpty(cfg.DenyUsers),
-		now:       cfg.Now,
-		logger:    logger,
+		header:     cfg.WorkloadHeader,
+		secretSum:  sha256.Sum256(cfg.WorkloadSecret),
+		issuer:     cfg.Issuer,
+		audience:   cfg.Audience,
+		allowed:    allowed,
+		localUsers: localUsers,
+		denied:     nonEmpty(cfg.DenyUsers),
+		now:        cfg.Now,
+		logger:     logger,
 		keys: &keySet{
 			url: cfg.JWKSURL, client: cfg.Client, now: cfg.Now, logger: logger,
 			refresh: refresh, maxAge: maxAge,
@@ -189,8 +211,19 @@ func (v *Verifier) checkClaims(c claims) (Principal, error) {
 	if c.Type != "user" {
 		return Principal{}, errType
 	}
-	if !slices.Contains(v.allowed, c.AuthenticatedBy) {
-		return Principal{}, errAuthMethod
+	// grafana can omit the auth module for a local browser session.
+	// a mutable login alone cannot establish the graylog identity.
+	switch c.AuthenticatedBy {
+	case "", "password", "local":
+		login, ok := v.localUsers[c.Identifier]
+		if !ok || login != c.Username {
+			return Principal{}, errAuthMethod
+		}
+		c.AuthenticatedBy = "local"
+	default:
+		if !slices.Contains(v.allowed, c.AuthenticatedBy) {
+			return Principal{}, errAuthMethod
+		}
 	}
 	if !plainLogin(c.Username) || slices.ContainsFunc(v.denied, func(d string) bool { return strings.EqualFold(d, c.Username) }) {
 		return Principal{}, errUser

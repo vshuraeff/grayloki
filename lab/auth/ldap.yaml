@@ -1,0 +1,12 @@
+services:
+  auth-grafana:
+    environment:
+      GF_AUTH_GENERIC_OAUTH_ENABLED: "false"
+      GF_AUTH_LDAP_ENABLED: "true"
+      GF_AUTH_LDAP_CONFIG_FILE: /etc/grafana/ldap.toml
+    volumes:
+      - ../grafana/ldap.toml:/etc/grafana/ldap.toml:ro
+  auth-grayloki:
+    environment:
+      GRAYLOKI_ALLOWED_AUTH: ldap
+      GRAYLOKI_LOCAL_USERS: ""

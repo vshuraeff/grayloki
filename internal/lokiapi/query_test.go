@@ -325,7 +325,7 @@ func newQTEnv(t *testing.T, messages []qtMessage, limits translate.Limits, opts 
 		JWKSURL:        jwks.URL + "/api/signing-keys/keys",
 		Issuer:         "http://localhost:3000/",
 		Audience:       "org:1",
-		AllowedAuth:    []string{"password"},
+		AllowedAuth:    []string{"oauth_generic_oauth"},
 		Now:            time.Now,
 		Client:         jwks.Client(),
 	})
@@ -357,7 +357,7 @@ func (e *qtEnv) token(login string) string {
 	}
 	now := time.Now()
 	input := seg(map[string]any{"alg": "ES256", "kid": "k1", "typ": "jwt"}) + "." + seg(map[string]any{
-		"aud": "org:1", "authenticatedBy": "password", "exp": now.Add(5 * time.Minute).Unix(), "iat": now.Unix(),
+		"aud": "org:1", "authenticatedBy": "oauth_generic_oauth", "exp": now.Add(5 * time.Minute).Unix(), "iat": now.Unix(),
 		"iss": "http://localhost:3000/", "sub": "user:2", "type": "user", "username": login,
 	})
 	sum := sha256.Sum256([]byte(input))

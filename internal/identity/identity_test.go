@@ -78,7 +78,7 @@ func newEnv(t *testing.T, mutate func(*Config)) *testEnv {
 		JWKSURL:        e.srv.URL + "/api/signing-keys/keys",
 		Issuer:         "http://localhost:3000/",
 		Audience:       "org:1",
-		AllowedAuth:    []string{"ldap", "password"},
+		AllowedAuth:    []string{"ldap", "oauth_generic_oauth"},
 		DenyUsers:      []string{"admin"},
 		Now:            e.clock.now,
 		Client:         e.srv.Client(),
@@ -164,10 +164,10 @@ func jwkOf(t *testing.T, kid string, pub *ecdsa.PublicKey) map[string]string {
 	}
 }
 
-// realClaims is the claim set grafana 13 signs for a local user, timed at now.
+// realClaims models a grafana 13 generic oauth user, timed at now.
 func realClaims(now time.Time) map[string]any {
 	return map[string]any{
-		"aud": "org:1", "authenticatedBy": "password", "email": "alice@lab.local",
+		"aud": "org:1", "authenticatedBy": "oauth_generic_oauth", "email": "alice@lab.local",
 		"exp": now.Add(5 * time.Minute).Unix(), "iat": now.Unix(),
 		"identifier": "cg6ugpbusalmoe", "iss": "http://localhost:3000/", "name": "alice",
 		"namespace": "default", "role": "Viewer", "sub": "user:2", "type": "user", "username": "alice",
@@ -247,7 +247,7 @@ func TestRealTokenShape(t *testing.T) {
 	if !p.Expires.Equal(exp) {
 		t.Fatalf("expires = %v, want %v", p.Expires, exp)
 	}
-	want := Principal{Subject: "user:2", Login: "alice", Email: "alice@lab.local", Org: "org:1", AuthenticatedBy: "password", Expires: p.Expires}
+	want := Principal{Subject: "user:2", Login: "alice", Email: "alice@lab.local", Org: "org:1", AuthenticatedBy: "oauth_generic_oauth", Expires: p.Expires}
 	if p != want {
 		t.Fatalf("principal = %+v, want %+v", p, want)
 	}
@@ -409,10 +409,50 @@ func TestExpiresIsExactExp(t *testing.T) {
 func TestAllowlistDefaultLDAP(t *testing.T) {
 	e := newEnv(t, func(c *Config) { c.AllowedAuth = []string{"ldap"} })
 	if _, err := e.v.Authenticate(e.request(e.token(realClaims(testStart)))); !errors.Is(err, errAuthMethod) {
-		t.Fatalf("password login: err = %v, want %v", err, errAuthMethod)
+		t.Fatalf("oauth login: err = %v, want %v", err, errAuthMethod)
 	}
 	if _, err := e.v.Authenticate(e.request(e.token(with(realClaims(testStart), "authenticatedBy", "ldap")))); err != nil {
 		t.Fatalf("ldap login: %v", err)
+	}
+}
+
+func TestLocalBindings(t *testing.T) {
+	e := newEnv(t, func(c *Config) {
+		c.AllowedAuth = []string{"local", "ldap", "oauth_generic_oauth"}
+		c.LocalUsers = []string{"uid1=alice", "uid2=bob", "uid3=Admin"}
+	})
+	for _, tc := range []struct {
+		name, uid, login string
+		method           any
+		want             string
+	}{
+		{"no module", "uid1", "alice", nil, "local"},
+		{"empty module", "uid2", "bob", "", "local"},
+		{"password", "uid1", "alice", "password", "local"},
+		{"unknown uid", "other", "alice", nil, ""},
+		{"missing uid", "", "alice", nil, ""},
+		{"changed login", "uid1", "bob", "", ""},
+		{"different case", "uid1", "Alice", nil, ""},
+		{"explicit local still needs a binding", "other", "alice", "local", ""},
+		{"denied", "uid3", "Admin", nil, ""},
+		{"unknown provider", "uid1", "alice", "other", ""},
+		{"ldap", "uid4", "carol", "ldap", "ldap"},
+		{"oauth", "uid5", "dave", "oauth_generic_oauth", "oauth_generic_oauth"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := with(realClaims(testStart), "authenticatedBy", tc.method)
+			c["identifier"], c["username"] = tc.uid, tc.login
+			p, err := e.v.Authenticate(e.request(e.token(c)))
+			if tc.want == "" {
+				if err == nil {
+					t.Fatal("accepted unverified login")
+				}
+				return
+			}
+			if err != nil || p.Login != tc.login || p.AuthenticatedBy != tc.want {
+				t.Fatalf("login = %q, method = %q, error = %v", p.Login, p.AuthenticatedBy, err)
+			}
+		})
 	}
 }
 
@@ -801,6 +841,9 @@ func TestNewValidation(t *testing.T) {
 		"no audience":           func(c *Config) { c.Audience = "" },
 		"no allowlist":          func(c *Config) { c.AllowedAuth = nil },
 		"empty allowlist":       func(c *Config) { c.AllowedAuth = []string{""} },
+		"password only":         func(c *Config) { c.AllowedAuth = []string{"password"} },
+		"local without users":   func(c *Config) { c.AllowedAuth = []string{"local"} },
+		"users without local":   func(c *Config) { c.LocalUsers = []string{"uid1=alice"} },
 		"no clock":              func(c *Config) { c.Now = nil },
 		"no client":             func(c *Config) { c.Client = nil },
 		"negative refresh":      func(c *Config) { c.JWKSRefresh = -time.Second },
@@ -810,6 +853,16 @@ func TestNewValidation(t *testing.T) {
 		mutate(&c)
 		if _, err := New(c); err == nil {
 			t.Errorf("%s: New accepted the config", name)
+		}
+	}
+	valid.AllowedAuth = []string{"local"}
+	for _, pairs := range [][]string{
+		{"alice"}, {"=alice"}, {"uid1="}, {"uid1= alice"}, {"uid1=alice=bob"},
+		{"uid1=alice", "uid1=bob"}, {"uid1=alice", "uid2=alice"},
+	} {
+		valid.LocalUsers = pairs
+		if _, err := New(valid); err == nil {
+			t.Errorf("accepted invalid local users %q", pairs)
 		}
 	}
 }

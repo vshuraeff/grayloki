@@ -1,0 +1,62 @@
+name: grayloki-auth
+
+networks:
+  default:
+    external: true
+    name: grayloki-lab_lab
+
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.4.7
+    command: [start-dev, --import-realm]
+    environment:
+      KC_HOSTNAME: http://127.0.0.1:28080
+    ports: ["127.0.0.1:28080:8080"]
+    volumes:
+      - ./realm.json:/opt/keycloak/data/import/lab-realm.json:ro
+
+  auth-grafana:
+    image: grafana/grafana:13.3.3
+    environment:
+      GF_SERVER_ROOT_URL: http://127.0.0.1:23030/
+      GF_DATAPROXY_SEND_USER_HEADER: "true"
+      GF_USERS_AUTO_ASSIGN_ORG_ROLE: Editor
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_AUTH_GENERIC_OAUTH_ENABLED: "true"
+      GF_AUTH_GENERIC_OAUTH_NAME: Keycloak
+      GF_AUTH_GENERIC_OAUTH_CLIENT_ID: grafana
+      GF_AUTH_GENERIC_OAUTH_USE_PKCE: "true"
+      GF_AUTH_GENERIC_OAUTH_SCOPES: openid profile email
+      GF_AUTH_GENERIC_OAUTH_LOGIN_ATTRIBUTE_PATH: preferred_username
+      GF_AUTH_GENERIC_OAUTH_AUTH_URL: http://127.0.0.1:28080/realms/lab/protocol/openid-connect/auth
+      GF_AUTH_GENERIC_OAUTH_TOKEN_URL: http://keycloak:8080/realms/lab/protocol/openid-connect/token
+      GF_AUTH_GENERIC_OAUTH_API_URL: http://keycloak:8080/realms/lab/protocol/openid-connect/userinfo
+    ports: ["127.0.0.1:23030:3000"]
+    tmpfs:
+      - /var/lib/grafana:uid=472,gid=0,mode=0750
+    volumes:
+      - ./datasource.yaml:/etc/grafana/provisioning/datasources/auth.yaml:ro
+      - ../grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+    secrets: [grayloki_workload]
+
+  auth-grayloki:
+    build: ../..
+    networks:
+      default:
+        # shares the test runner address, never run both at once
+        ipv4_address: 172.31.77.31
+    environment:
+      GRAYLOKI_GRAYLOG_URL: http://172.31.77.10:9000
+      GRAYLOKI_GRAFANA_URL: http://auth-grafana:3000
+      GRAYLOKI_GRAFANA_ISSUER: http://127.0.0.1:23030/
+      GRAYLOKI_WORKLOAD_SECRET_FILE: /run/secrets/grayloki_workload
+      GRAYLOKI_ALLOWED_AUTH: local,oauth_generic_oauth
+      GRAYLOKI_LOCAL_USERS: ${GRAYLOKI_LOCAL_USERS:-}
+      GRAYLOKI_SERVICE_FIELD: service
+      GRAYLOKI_LABEL_FIELDS: facility,env
+      GRAYLOKI_SCAN_LIMIT: 50000
+    secrets: [grayloki_workload]
+
+secrets:
+  grayloki_workload:
+    file: ../secrets/workload

@@ -59,7 +59,8 @@ func TestLoadOverrides(t *testing.T) {
 	m["GRAYLOKI_GRAFANA_ISSUER"] = "https://grafana.example/root/"
 	m["GRAYLOKI_GRAFANA_AUDIENCE"] = "org:7"
 	m["GRAYLOKI_WORKLOAD_HEADER"] = "X-W"
-	m["GRAYLOKI_ALLOWED_AUTH"] = " ldap , password ,,"
+	m["GRAYLOKI_ALLOWED_AUTH"] = " ldap , local ,,"
+	m["GRAYLOKI_LOCAL_USERS"] = " uid1=alice, uid2=bob "
 	m["GRAYLOKI_DENY_USERS"] = "admin, root"
 	m["GRAYLOKI_TRUSTED_HEADER"] = "X-Remote"
 	m["GRAYLOKI_SERVICE_FIELD"] = "app"
@@ -81,7 +82,8 @@ func TestLoadOverrides(t *testing.T) {
 		{"issuer", got.GrafanaIssuer, "https://grafana.example/root/"},
 		{"aud", got.GrafanaAudience, "org:7"},
 		{"header", got.WorkloadHeader, "X-W"},
-		{"auth", got.AllowedAuth, []string{"ldap", "password"}},
+		{"auth", got.AllowedAuth, []string{"ldap", "local"}},
+		{"local users", got.LocalUsers, []string{"uid1=alice", "uid2=bob"}},
 		{"deny", got.DenyUsers, []string{"admin", "root"}},
 		{"trusted", got.TrustedHeader, "X-Remote"},
 		{"service", got.ServiceField, "app"},

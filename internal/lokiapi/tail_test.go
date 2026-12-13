@@ -109,7 +109,7 @@ func newTailEnv(t *testing.T, cfg tailEnvConfig) *tailEnv {
 		JWKSURL:        jwks.URL + "/api/signing-keys/keys",
 		Issuer:         "http://localhost:3000/",
 		Audience:       "org:1",
-		AllowedAuth:    []string{"password"},
+		AllowedAuth:    []string{"oauth_generic_oauth"},
 		Now:            time.Now,
 		Client:         jwksClient,
 	})
